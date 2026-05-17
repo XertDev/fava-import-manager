@@ -1,0 +1,12 @@
+option "operating_currency" "USD"
+option "operating_currency" "EUR"
+plugin "beancount.plugins.implicit_prices"
+
+1980-05-12 custom "fava-option" "language" "en"
+
+1970-01-01 custom "fava-extension" "fava_import_manager" "{}"
+
+1970-01-01 open Assets:Savings
+1970-01-01 open Equity:Savings
+
+1970-01-01 open Expenses:Misc

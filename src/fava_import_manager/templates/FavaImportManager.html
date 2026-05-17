@@ -1,0 +1,54 @@
+{% extends "_layout.html" %}
+
+{% block content %}
+<div class="fim-container">
+    <h2>Fava Import Manager</h2>
+
+    <section id="fim-upload" class="section">
+        <h3>Upload files</h3>
+        <div id="fim-dropzone" class="fim-dropzone" title="Drop files here or click to select">
+            <p>Drop files here or click to select</p>
+            <input id="fim-file-input" type="file" multiple style="display:none" />
+        </div>
+        <small id="fim-upload-hint" class="fim-hint">You can drag & drop multiple files. Max size per file: 25 MB (default).</small>
+    </section>
+
+    <section id="fim-queue" class="section">
+        <h3>Files in queue</h3>
+        <div id="fim-table-wrapper">
+            <table id="fim-files-table" class="fim-table">
+                <thead>
+                    <tr>
+                        <th>Name</th>
+                        <th>Size</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                </tbody>
+            </table>
+            <div id="fim-empty-state" class="fim-empty">No files in queue.</div>
+        </div>
+    </section>
+
+    <section id="fim-actions" class="section">
+        <button id="fim-btn-clear" class="fim-btn" disabled>Clear</button>
+        <button id="fim-btn-analyze" class="fim-btn primary" disabled>Analyze</button>
+    </section>
+</div>
+
+<style>
+    .fim-container { max-width: 1100px; margin: 0 auto; }
+    .section { margin: 1rem 0 2rem; }
+    .fim-dropzone { user-select: none; border: 2px dashed var(--background); padding: 1.25rem; text-align: center; border-radius: 8px; cursor: pointer; transition: background 0.15s ease, border-color 0.15s ease; }
+    .fim-dropzone * { pointer-events: none; user-select: none; }
+    .fim-dropzone:hover { background: var(--background); }
+    .fim-dropzone.dragover { background: var(--background); border-color: var(--link-color); }
+    .fim-table { width: 100%; border-collapse: collapse; }
+    .fim-table th, .fim-table td { padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--background); text-align: left; }
+    .fim-empty { color: var(--background); padding: 0.5rem 0; }
+    .fim-btn { margin-right: 0.5rem; padding: 0.4rem 0.8rem; }
+    .fim-btn.primary { background: var(--link-color); color: white; border: none; border-radius: 4px; }
+    .fim-hint { color: var(--background); display: inline-block; margin-top: 0.5rem; }
+</style>
+{% endblock %}
