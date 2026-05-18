@@ -4,36 +4,48 @@
 <div class="fim-container">
     <h2>Fava Import Manager</h2>
 
-    <section id="fim-upload" class="section">
-        <h3>Upload files</h3>
-        <div id="fim-dropzone" class="fim-dropzone" title="Drop files here or click to select">
-            <p>Drop files here or click to select</p>
-            <input id="fim-file-input" type="file" multiple style="display:none" />
-        </div>
-        <small id="fim-upload-hint" class="fim-hint">You can drag & drop multiple files. Max size per file: 25 MB (default).</small>
-    </section>
+    <div id="fim-select">
+        <section id="fim-upload" class="section">
+            <h3>Upload files</h3>
+            <div id="fim-dropzone" class="fim-dropzone" title="Drop files here or click to select">
+                <p>Drop files here or click to select</p>
+                <input id="fim-file-input" type="file" multiple style="display:none" />
+            </div>
+            <small id="fim-upload-hint" class="fim-hint">You can drag & drop multiple files. Max size per file: 25 MB (default).</small>
+        </section>
 
-    <section id="fim-queue" class="section">
-        <h3>Files in queue</h3>
-        <div id="fim-table-wrapper">
-            <table id="fim-files-table" class="fim-table">
-                <thead>
-                    <tr>
-                        <th>Name</th>
-                        <th>Size</th>
-                        <th>Actions</th>
-                    </tr>
-                </thead>
-                <tbody>
-                </tbody>
-            </table>
-            <div id="fim-empty-state" class="fim-empty">No files in queue.</div>
-        </div>
-    </section>
+        <section id="fim-queue" class="section">
+            <h3>Files in queue</h3>
+            <div id="fim-table-wrapper">
+                <table id="fim-files-table" class="fim-table">
+                    <thead>
+                        <tr>
+                            <th>Name</th>
+                            <th>Size</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    </tbody>
+                </table>
+                <div id="fim-empty-state" class="fim-empty">No files in queue.</div>
+            </div>
+        </section>
 
-    <section id="fim-actions" class="section">
-        <button id="fim-btn-clear" class="fim-btn" disabled>Clear</button>
-        <button id="fim-btn-analyze" class="fim-btn primary" disabled>Analyze</button>
+        <section id="fim-actions" class="section">
+            <button id="fim-btn-clear" class="fim-btn" disabled>Clear</button>
+            <button id="fim-btn-analyze" class="fim-btn primary" disabled>Analyze</button>
+        </section>
+    </div>
+    <section id="fim-progress" class="section" style="display:none">
+        <h3>Uploading & analyzing</h3>
+        <div class="fim-progressbar" aria-label="Upload progress">
+            <div class="fim-progressbar-fill" id="fim-progress-fill" style="width:0"></div>
+        </div>
+        <div class="fim-progress-text">
+            <span id="fim-progress-count">0</span>/<span id="fim-progress-total">0</span>
+            <span id="fim-progress-state" class="fim-progress-state">pending</span>
+        </div>
     </section>
 </div>
 
@@ -50,5 +62,9 @@
     .fim-btn { margin-right: 0.5rem; padding: 0.4rem 0.8rem; }
     .fim-btn.primary { background: var(--link-color); color: white; border: none; border-radius: 4px; }
     .fim-hint { color: var(--background); display: inline-block; margin-top: 0.5rem; }
+    .fim-progressbar { position: relative; height: 14px; border-radius: 7px; background: var(--background); overflow: hidden; }
+    .fim-progressbar-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--link-color); transition: width 0.3s ease; }
+    .fim-progress-text { margin-top: 0.5rem; color: var(--background); }
+    .fim-progress-state { margin-left: 0.5rem; }
 </style>
 {% endblock %}
