@@ -1,0 +1,8 @@
+date,payee,narration,amount,currency,from,to
+2025-12-28,Acme Corp,Salary December,3500.00,USD,,Assets:Savings
+2025-12-29,Coffee Shop,Latte,-3.90,USD,Expenses:Misc,
+2026-01-02,Supermarket,Groceries,-42.15,USD,Expenses:Misc,
+2026-01-10,Friend,Payback for dinner,25.00,USD,,Assets:Savings
+2026-02-01,Bank,Interest,1.23,USD,,Assets:Savings
+2026-02-05,Book Store,"Book, Python 101",-19.99,USD,Expenses:Misc,
+2026-03-03,EU Vendor,Subscription,-9.99,EUR,Expenses:Misc,

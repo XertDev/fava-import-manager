@@ -6,6 +6,7 @@ from typing import Optional
 
 from flask import request, jsonify
 from fava.ext import FavaExtensionBase, extension_endpoint
+from .config import ImporterConfig, load_config, Config
 
 
 class FavaImportManager(FavaExtensionBase):
@@ -14,6 +15,11 @@ class FavaImportManager(FavaExtensionBase):
 
     _op_lock: threading.Lock
     _current_op: Optional[dict] = None
+
+    _root: Path
+    _config_path: Optional[Path] = None
+
+    _config: Optional[Config]
 
     def __init__(self, ledger, config=None):
         logging.info("Import Manager init")
@@ -24,11 +30,40 @@ class FavaImportManager(FavaExtensionBase):
 
         ledger_file = Path(self.ledger.beancount_file_path)
 
-        self._tmp_root = ledger_file.parent / ".fim-tmp"
+        self._root = ledger_file.parent
+        self._tmp_root = self._root / ".fim-tmp"
         self._tmp_root.mkdir(parents=True, exist_ok=True)
 
+        self._config_path = Path(self.config["config"])
+
     def after_load_file(self) -> None:
-        pass
+        # Reload config/importers on ledger reload
+        self._load_config()
+
+    # ------------------------------
+    # Config & Importers
+    # ------------------------------
+    def _load_config(self) -> None:
+        if not self._config_path:
+            logging.warning("[FIM] No config path configured")
+            self._config = Config(importers=[])
+            return
+
+        cfg = None
+
+        try:
+            cfg = load_config(self._root / self._config_path)
+        except Exception:
+            logging.exception("[FIM] Failed to load configuration")
+        finally:
+            if not cfg:
+                logging.warning("[FIM] No configuration loaded")
+                self._config = Config(importers=[])
+                return
+
+        self._config = cfg
+
+        logging.info("[FIM] Importers ready: %d", len(self._config.importers))
 
     # ------------------------------
     # Helpers
@@ -76,36 +111,30 @@ class FavaImportManager(FavaExtensionBase):
     # =========================================================
 
     def _start_processing(self):
+        with self._op_lock:
+            self._current_op["state"] = "pending"
+
         def worker():
             logging.info("[FIM] Processing started")
 
-            try:
-                while True:
-                    with self._op_lock:
-                        op = self._current_op
+            directory = Path(self._current_op["dir"])
 
-                        if not op:
-                            logging.warning("[FIM] Missing operation during processing")
-                            return
+            for file in directory.rglob("*"):
+                if not file.is_file():
+                    continue
 
-                        if op["processed"] >= op["total"]:
-                            op["processed"] = op["total"]
-                            op["state"] = "done"
+                logging.info("[FIM] Processing file: %s", file)
 
-                            logging.info("[FIM] Processing completed")
-
-                            return
-
-                        op["processed"] += 1
-
-                    time.sleep(1.0)
-
-            except Exception:
-                logging.exception("[FIM] Processing thread crashed")
-
-                with self._op_lock:
-                    if self._current_op:
-                        self._current_op["state"] = "error"
+                try:
+                    self._process_single_file(file)
+                    self._current_op["processed"] += 1
+                except Exception:
+                    logging.exception("[FIM] File processing crashed: %s", file)
+                    self._current_op["processed"] += 1
+                    continue
+                    # todo: mark error per file
+            with self._op_lock:
+                self._current_op["state"] = "review"
 
         thread = threading.Thread(
             target=worker,
@@ -115,6 +144,31 @@ class FavaImportManager(FavaExtensionBase):
 
         thread.start()
 
+    def _process_single_file(self, file_path: Path) -> None:
+        # Ensure importers loaded
+        if not self._config.importers or len(self._config.importers) == 0:
+            logging.warning(
+                "[FIM] No importers configured; skipping identification for %s",
+                file_path.name,
+            )
+            return
+
+        importers = self._config.importers
+        for importer_entry in importers:
+            importer = importer_entry.importer
+            logging.debug("[FIM] Trying %s with %s", file_path.name, importer.name)
+
+            path = str(file_path)
+            if importer.identify(path):
+                logging.info(
+                    "[FIM] Identified %s as supported by %s",
+                    file_path.name,
+                    importer.name,
+                )
+                print(importer.extract(path, list(self.ledger.all_entries)))
+                return
+        logging.info("[FIM] No importer found for %s", file_path.name)
+
     # ------------------------------
     # Endpoints
     # ------------------------------
@@ -122,7 +176,7 @@ class FavaImportManager(FavaExtensionBase):
         "upload", methods=["POST"]
     )  # POST /extension/fava-import-manager/upload
     def upload_endpoint(self):
-        """Accept files, initialize an operation, and return its id + totals.
+        """Accept files, initialize an operation, run identification+extract, and return its id.
 
         Response JSON:
           { "op_id": str }
@@ -131,9 +185,20 @@ class FavaImportManager(FavaExtensionBase):
         if not files:
             return jsonify({"error": "No files provided"}), 400
 
+        # Require at least one importer configured
+        if not self._config.importers or len(self._config.importers) == 0:
+            return (
+                jsonify(
+                    {
+                        "error": "No importers configured. Provide fava_import_manager.toml with [[importers]]."
+                    }
+                ),
+                400,
+            )
+
         with self._op_lock:
             existing = self._current_op
-            if existing and existing["state"] == "pending":
+            if existing:
                 return jsonify({"error": "An operation is already in progress"}), 400
 
         op_id = str(time.time())
