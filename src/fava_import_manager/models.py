@@ -14,7 +14,7 @@ class OpState(Enum):
     - EXTRACTING: identify and extract
     - AWAITING_REVIEW: waiting for user to approve/skip/edit
     - SAVING: save all to ledger
-    - ERROR
+    - DONE
     """
 
     UPLOADING = auto()
@@ -22,7 +22,6 @@ class OpState(Enum):
     AWAITING_REVIEW = auto()
     SAVING = auto()
     DONE = auto()
-    ERROR = auto()
 
 
 @dataclass

@@ -4,12 +4,13 @@
     import ProcessingPage from "./steps/ProcessingPage.svelte";
     import {onMount} from "svelte";
     import type {ReviewResult} from "./types/review";
+    import CompletedPage from "./steps/CompletedPage.svelte";
 
     const Step = {
       SELECT: 'select',
       PROCESSING: 'processing',
       REVIEW: 'review',
-      SAVED: 'saved',
+      COMPLETED: 'completed'
   }
 
 
@@ -78,6 +79,9 @@
                   await loadReviewData();
                   currentStep = Step.REVIEW;
                   return;
+              } else if (data.state === "DONE") {
+                  currentStep = Step.COMPLETED;
+                  return;
               } else if (!(["UPLOADING", "PROCESSING", "SAVING"].includes(data.state))) {
                   currentStep = Step.SELECT;
                   return;
@@ -124,6 +128,14 @@
 
       await pollUntilFinished();
   }
+
+  async function handleFinish() {
+      await fetch("finish", {
+          method: "POST"
+      });
+
+      await pollUntilFinished();
+  }
 </script>
 
 <h2>Fava Import Manager</h2>
@@ -132,6 +144,10 @@
     <SelectPage onAnalyze={handleAnalyze}/>
 {:else if currentStep === Step.PROCESSING}
     <ProcessingPage />
+{:else if currentStep === Step.COMPLETED}
+    <CompletedPage
+        onFinish={handleFinish}
+    />
 {:else if currentStep === Step.REVIEW}
     <ReviewPage
             result={reviewState}

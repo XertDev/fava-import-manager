@@ -16,7 +16,7 @@ from .processor import OperationProcessor
 
 class FavaImportManager(FavaExtensionBase):
     report_title = "Import Manager"
-    has_js_module = True
+    has_js_module = False
 
     _lock: threading.Lock
     _processor: Optional[OperationProcessor] = None
@@ -67,9 +67,13 @@ class FavaImportManager(FavaExtensionBase):
                 self._registry = ImportersRegistry(self._config)
                 return
 
-        self._config = cfg
-        self._registry = ImportersRegistry(self._config)
-        self._processor = None
+        with self._lock:
+            self._config = cfg
+            self._registry = ImportersRegistry(self._config)
+
+            if self._processor and not self._processor.is_done():
+                self._processor.cleanup()
+                self._processor = None
 
         logging.info("[FIM] Importers ready: %d", len(self._config.importers))
 
@@ -230,3 +234,18 @@ class FavaImportManager(FavaExtensionBase):
                 return "", 204
             else:
                 return jsonify({"error": "Failed to save review"}), 400
+
+    @extension_endpoint("finish", methods=["POST"])
+    def finish_endpoint(self):
+        with self._lock:
+            processor = self._processor
+            if processor is None:
+                return jsonify({"error": "No operation in progress"}), 400
+            if not processor.is_done():
+                return jsonify({"error": "Operation not finished"}), 400
+
+            processor.cleanup()
+
+            self._processor = None
+
+            return "", 204

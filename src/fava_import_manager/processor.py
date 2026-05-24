@@ -1,11 +1,14 @@
 import logging
+import shutil
+from collections import defaultdict
 from concurrent.futures.thread import ThreadPoolExecutor
 from pathlib import Path
 from threading import Lock
-from typing import List
+from typing import List, Dict, Optional
 
 from beancount.core import data
 from fava.core import FavaLedger
+from fava.core.file import insert_entry
 
 from . import ImporterConfig
 from .importers_loader import ImportersRegistry
@@ -18,6 +21,9 @@ class OperationProcessor:
     _lock: Lock
     _ledger_lock: Lock
 
+    _temp_directory: Optional[Path]
+    _operation: Operation
+
     def __init__(self, registry: ImportersRegistry, ledger: FavaLedger) -> None:
         self._registry = registry
         self._ledger = ledger
@@ -29,6 +35,10 @@ class OperationProcessor:
         self._ledger_lock = Lock()
 
     # --- Status --------------------------------------------------------------
+    def is_done(self):
+        with self._lock:
+            return self._operation.state == OpState.DONE
+
     def status_data(self):
         with self._lock:
             return {
@@ -81,6 +91,7 @@ class OperationProcessor:
         with self._lock:
             self._operation.files = files
             self._operation.total = len(files)
+            self._temp_directory = files_dir
             self._operation.current_index = 0
 
         self._executor.submit(self._process_file)
@@ -126,6 +137,11 @@ class OperationProcessor:
             self._move_to_next_file()
 
         return True
+
+    def cleanup(self):
+        with self._lock:
+            self._executor.shutdown(wait=True)
+            shutil.rmtree(self._temp_directory)
 
     # --- Helpers --------------------------------------------------------------
     def _get_existing_entries(self):
@@ -185,11 +201,11 @@ class OperationProcessor:
 
         importer = importer_config.importer
 
-        # noinspection PyBroadException
+        existing_entries = self._get_existing_entries()
         try:
-            entries = importer.extract(
-                str(file_task_path), self._get_existing_entries()
-            )
+            entries = importer.extract(str(file_task_path), existing_entries)
+            importer.sort(entries)
+            importer.deduplicate(entries, existing_entries)
         except Exception as e:
             with self._lock:
                 self._mark_file_as_failed(self._operation.current_index, str(e))
@@ -203,7 +219,60 @@ class OperationProcessor:
             )
             self._operation.state = OpState.AWAITING_REVIEW
 
+    def _calculate_target_file(
+        self, transaction: data.Transaction, file_task: FileTask
+    ):
+        ledger_target_template = file_task.assigned_importer.entry_file_template
+        date = transaction.date
+
+        return Path(
+            ledger_target_template.format(
+                year=date.year,
+                month=date.month,
+                day=date.day,
+            )
+        )
+
     def _save(self):
         with self._ledger_lock:
-            print(self._operation)
-            pass
+            all_transactions = []
+
+            with self._lock:
+                for file_task in self._operation.files:
+                    if not file_task.accepted:
+                        continue
+
+                    all_transactions.extend(file_task.reviewed_rows)
+
+            transactions_by_file: Dict[Path, List[data.Transaction]] = defaultdict(list)
+            for transaction in all_transactions:
+                target_file = self._calculate_target_file(transaction, file_task)
+                transactions_by_file[target_file].append(transaction)
+
+            file_module: Path = self._ledger.file
+            with file_module._lock:
+                self._ledger.changed()
+                for file in transactions_by_file.keys():
+                    file.parent.mkdir(parents=True, exist_ok=True)
+                    if not file.exists():
+                        file.touch()
+
+                    for entry in transactions_by_file[file]:
+                        try:
+                            insert_entry(
+                                entry,
+                                file,
+                                [],
+                                self._ledger.fava_options.currency_column,
+                                self._ledger.fava_options.indent,
+                            )
+                        except Exception as e:
+                            logging.error(f"Failed to insert entry: {entry}")
+                            logging.exception(e)
+                            raise e
+
+                        self._ledger.watcher.notify(file)
+                        self._ledger.extensions.after_insert_entry(entry)
+
+            with self._lock:
+                self._operation.state = OpState.DONE

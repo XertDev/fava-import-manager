@@ -38,7 +38,6 @@ def deserialize_posting(posting: dict[str, Any]) -> data.Posting:
         1970-01-01 * "" ""
          Assets:Fake {amount}
     """
-    print(fake_entry)
     entries, errors, _ = parse_string(fake_entry, dedent=True)
     if errors:
         raise ValueError(errors)

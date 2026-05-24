@@ -93,7 +93,7 @@ CONFIG = Config(
     importers=[
         ImporterConfig(
             importer=SimpleCSVImporter(),
-            entry_file_template="simple/${year}/${month}/data",
+            entry_file_template="simple/{year}/{month}/data.bean",
         )
     ]
 )
