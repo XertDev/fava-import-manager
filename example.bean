@@ -8,6 +8,9 @@ plugin "beancount.plugins.implicit_prices"
   'config': './example/fava_import_manager.py'
 }"
 
+include "./example/simple/import-manager.bean"
+
+
 1970-01-01 open Assets:Savings
 1970-01-01 open Equity:Savings
 

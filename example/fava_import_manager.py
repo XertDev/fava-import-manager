@@ -90,10 +90,11 @@ class SimpleCSVImporter(Importer):
 
 
 CONFIG = Config(
+    aggregate_bean_path=Path("example/simple/import-manager.bean"),
     importers=[
         ImporterConfig(
             importer=SimpleCSVImporter(),
-            entry_file_template="simple/{year}/{month}/data.bean",
+            entry_file_template="example/simple/{year}/{month}/data.bean",
         )
-    ]
+    ],
 )

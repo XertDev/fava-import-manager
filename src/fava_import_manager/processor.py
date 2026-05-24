@@ -6,9 +6,10 @@ from pathlib import Path
 from threading import Lock
 from typing import List, Dict, Optional
 
+from beancount.parser import parser
 from beancount.core import data
 from fava.core import FavaLedger
-from fava.core.file import insert_entry
+from fava.core.file import insert_entry, _incomplete_sortkey
 
 from . import ImporterConfig
 from .importers_loader import ImportersRegistry
@@ -22,11 +23,16 @@ class OperationProcessor:
     _ledger_lock: Lock
 
     _temp_directory: Optional[Path]
+    _aggregate_file: Path
     _operation: Operation
 
-    def __init__(self, registry: ImportersRegistry, ledger: FavaLedger) -> None:
+    def __init__(
+        self, aggregate_file: Path, registry: ImportersRegistry, ledger: FavaLedger
+    ) -> None:
         self._registry = registry
         self._ledger = ledger
+
+        self._aggregate_file = aggregate_file
 
         self._operation = Operation(OpState.UPLOADING)
 
@@ -140,14 +146,18 @@ class OperationProcessor:
 
     def cleanup(self):
         with self._lock:
-            self._executor.shutdown(wait=True)
-            shutil.rmtree(self._temp_directory)
+            temp_dir = self._temp_directory
+
+        self._executor.shutdown(wait=True)
+
+        if temp_dir:
+            shutil.rmtree(temp_dir, ignore_errors=True)
 
     # --- Helpers --------------------------------------------------------------
     def _get_existing_entries(self):
         with self._lock:
             accepted_entries = [
-                entry.transaction
+                entry
                 for file_task in self._operation.files
                 if file_task.processed and file_task.accepted
                 for entry in file_task.reviewed_rows
@@ -219,45 +229,70 @@ class OperationProcessor:
             )
             self._operation.state = OpState.AWAITING_REVIEW
 
-    def _calculate_target_file(
-        self, transaction: data.Transaction, file_task: FileTask
-    ):
-        ledger_target_template = file_task.assigned_importer.entry_file_template
+    def _calculate_target_file(self, transaction: data.Transaction, rule: str):
         date = transaction.date
 
-        return Path(
-            ledger_target_template.format(
+        return Path(self._ledger.beancount_file_path).parent / Path(
+            rule.format(
                 year=date.year,
-                month=date.month,
-                day=date.day,
+                month=f"{date.month:02d}",
+                day=f"{date.day:02d}",
             )
         )
 
+    def _update_aggregate_file(self, touched_files: List[Path]):
+        if not self._aggregate_file.exists():
+            self._aggregate_file.touch()
+
+        try:
+            entries, errors, options = parser.parse_file(str(self._aggregate_file))
+
+            existing_includes = options["include"]
+
+        except Exception as e:
+            logging.error(f"Failed to parse aggregate file: {self._aggregate_file}")
+            logging.exception(e)
+            raise
+
+        aggregate_dir = self._aggregate_file.parent
+        new_includes = []
+
+        for file in touched_files:
+            relative_path = file.relative_to(aggregate_dir)
+            if str(relative_path) not in existing_includes:
+                new_includes.append(relative_path)
+
+        if new_includes:
+            with self._aggregate_file.open("a", encoding="utf-8") as f:
+                for include in sorted(new_includes):
+                    f.write(f'include "{include.as_posix()}"\n')
+
+        self._ledger.watcher.notify(self._aggregate_file)
+
     def _save(self):
         with self._ledger_lock:
-            all_transactions = []
+            transactions_by_file: Dict[Path, List[data.Transaction]] = defaultdict(list)
 
             with self._lock:
                 for file_task in self._operation.files:
                     if not file_task.accepted:
                         continue
 
-                    all_transactions.extend(file_task.reviewed_rows)
+                    for transaction in file_task.reviewed_rows:
+                        rule = file_task.assigned_importer.entry_file_template
+                        target_file = self._calculate_target_file(transaction, rule)
+                        transactions_by_file[target_file].append(transaction)
 
-            transactions_by_file: Dict[Path, List[data.Transaction]] = defaultdict(list)
-            for transaction in all_transactions:
-                target_file = self._calculate_target_file(transaction, file_task)
-                transactions_by_file[target_file].append(transaction)
-
-            file_module: Path = self._ledger.file
+            file_module = self._ledger.file
             with file_module._lock:
                 self._ledger.changed()
-                for file in transactions_by_file.keys():
+                for file, entries in transactions_by_file.items():
                     file.parent.mkdir(parents=True, exist_ok=True)
                     if not file.exists():
                         file.touch()
 
-                    for entry in transactions_by_file[file]:
+                    entries = sorted(entries, key=_incomplete_sortkey)
+                    for entry in entries:
                         try:
                             insert_entry(
                                 entry,
@@ -271,8 +306,10 @@ class OperationProcessor:
                             logging.exception(e)
                             raise e
 
-                        self._ledger.watcher.notify(file)
                         self._ledger.extensions.after_insert_entry(entry)
+                    self._ledger.watcher.notify(file)
+
+                self._update_aggregate_file(list(transactions_by_file.keys()))
 
             with self._lock:
                 self._operation.state = OpState.DONE

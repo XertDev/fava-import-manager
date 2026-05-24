@@ -1,14 +1,14 @@
 import logging
+import shutil
 import threading
 import time
 from pathlib import Path
-from typing import Optional, List
+from typing import Optional
 
 from flask import request, jsonify
 from fava.ext import FavaExtensionBase, extension_endpoint
 from .config import ImporterConfig, load_config, Config
 from .mapper import deserialize_transaction
-from .storage import cleanup_op_dir
 from .importers_loader import ImportersRegistry
 from .models import FileTask, Operation, OpState
 from .processor import OperationProcessor
@@ -57,13 +57,15 @@ class FavaImportManager(FavaExtensionBase):
         cfg = None
 
         try:
-            cfg = load_config(self._root / self._config_path)
+            cfg = load_config(self._root, self._root / self._config_path)
         except Exception:
             logging.exception("[FIM] Failed to load configuration")
         finally:
             if not cfg:
                 logging.warning("[FIM] No configuration loaded")
-                self._config = Config(importers=[])
+                self._config = Config(
+                    aggregate_bean_path=self._root / "import-manager.bean", importers=[]
+                )
                 self._registry = ImportersRegistry(self._config)
                 return
 
@@ -103,18 +105,16 @@ class FavaImportManager(FavaExtensionBase):
         # Require at least one importer configured
         if not self._config.importers or len(self._config.importers) == 0:
             return (
-                jsonify(
-                    {
-                        "error": "No importers configured. Provide fava_import_manager.toml with [[importers]]."
-                    }
-                ),
+                jsonify({"error": "No importers configured"}),
                 400,
             )
 
         with self._lock:
             if self._processor is not None:
                 return jsonify({"error": "An operation is already in progress"}), 400
-            processor = OperationProcessor(self._registry, self.ledger)
+            processor = OperationProcessor(
+                self._config.aggregate_bean_path, self._registry, self.ledger
+            )
             self._processor = processor
 
         op_id = str(time.time())
@@ -140,11 +140,17 @@ class FavaImportManager(FavaExtensionBase):
                 saved += 1
         except Exception:
             logging.exception("[FIM] Failed saving file")
-            cleanup_op_dir(op_dir)
+
+            with self._lock:
+                self._processor = None
+
+            shutil.rmtree(op_dir, ignore_errors=True)
             return jsonify({"error": "Failed saving file"}), 500
 
         if saved == 0:
-            cleanup_op_dir(op_dir)
+            with self._lock:
+                self._processor = None
+            shutil.rmtree(op_dir, ignore_errors=True)
             return jsonify({"error": "No valid files uploaded"}), 400
 
         processor.start(op_dir)
@@ -179,7 +185,10 @@ class FavaImportManager(FavaExtensionBase):
         "review-skip", methods=["POST"]
     )  # POST /extension/fava-import-manager/review-skip
     def skip_review_endpoint(self):
-        payload = request.get_json()
+        payload = request.get_json(silent=True)
+        if payload is None:
+            return jsonify({"error": "Missing payload"}), 400
+
         if "file_index" not in payload:
             return jsonify({"error": "Missing file_index"}), 400
         file_index = payload["file_index"]
@@ -198,7 +207,10 @@ class FavaImportManager(FavaExtensionBase):
         "review-save", methods=["POST"]
     )  # POST /extension/fava-import-manager/review-save
     def save_review_endpoint(self):
-        payload = request.get_json()
+        payload = request.get_json(silent=True)
+        if payload is None:
+            return jsonify({"error": "Missing payload"}), 400
+
         if "file_index" not in payload:
             return jsonify({"error": "Missing file_index"}), 400
         if "entries" not in payload:
@@ -207,7 +219,7 @@ class FavaImportManager(FavaExtensionBase):
         file_index = payload["file_index"]
         entries = payload["entries"]
 
-        if not isinstance(entries, List):
+        if not isinstance(entries, list):
             return (
                 jsonify(
                     {
