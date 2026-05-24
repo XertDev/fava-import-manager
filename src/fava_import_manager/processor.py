@@ -2,6 +2,7 @@ import logging
 from concurrent.futures.thread import ThreadPoolExecutor
 from pathlib import Path
 from threading import Lock
+from typing import List
 
 from beancount.core import data
 from fava.core import FavaLedger
@@ -84,26 +85,47 @@ class OperationProcessor:
 
         self._executor.submit(self._process_file)
 
+    def _check_current_awaiting_review(self, index: int):
+        if self._operation.state != OpState.AWAITING_REVIEW:
+            return False
+        if self._operation.current_index != index:
+            return False
+        return True
+
+    def _move_to_next_file(self):
+        next_index = self._operation.current_index + 1
+        if next_index >= len(self._operation.files):
+            self._operation.state = OpState.SAVING
+            self._executor.submit(self._save)
+        else:
+            self._operation.current_index = next_index
+            self._operation.state = OpState.EXTRACTING
+
+            self._executor.submit(self._process_file)
+
     def skip(self, index: int):
         with self._lock:
-            if self._operation.state != OpState.AWAITING_REVIEW:
-                return False
-            if self._operation.current_index != index:
+            if not self._check_current_awaiting_review(index):
                 return False
 
             self._operation.files[self._operation.current_index].skipped = True
-
-            next_index = self._operation.current_index + 1
-            if next_index >= len(self._operation.files):
-                self._operation.state = OpState.SAVING
-                self._executor.submit(self._save)
-            else:
-                self._operation.current_index = next_index
-                self._operation.state = OpState.EXTRACTING
-
-                self._executor.submit(self._process_file)
+            self._move_to_next_file()
 
             return True
+
+    def save_review(self, index: int, transactions: List[data.Transaction]):
+        with self._lock:
+            if not self._check_current_awaiting_review(index):
+                return False
+
+            file_task = self._operation.files[self._operation.current_index]
+            file_task.reviewed_rows = transactions
+            file_task.unreviewed_entries = []
+            file_task.accepted = True
+
+            self._move_to_next_file()
+
+        return True
 
     # --- Helpers --------------------------------------------------------------
     def _get_existing_entries(self):
@@ -112,7 +134,7 @@ class OperationProcessor:
                 entry.transaction
                 for file_task in self._operation.files
                 if file_task.processed and file_task.accepted
-                for entry in file_task.processed_rows
+                for entry in file_task.reviewed_rows
             ]
 
         entries = list(self._ledger.all_entries)
@@ -171,7 +193,7 @@ class OperationProcessor:
         except Exception as e:
             with self._lock:
                 self._mark_file_as_failed(self._operation.current_index, str(e))
-                self._operation_state = OpState.AWAITING_REVIEW
+                self._operation.state = OpState.AWAITING_REVIEW
 
             return
 
@@ -183,4 +205,5 @@ class OperationProcessor:
 
     def _save(self):
         with self._ledger_lock:
+            print(self._operation)
             pass

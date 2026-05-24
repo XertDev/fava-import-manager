@@ -2,11 +2,12 @@ import logging
 import threading
 import time
 from pathlib import Path
-from typing import Optional
+from typing import Optional, List
 
 from flask import request, jsonify
 from fava.ext import FavaExtensionBase, extension_endpoint
 from .config import ImporterConfig, load_config, Config
+from .mapper import deserialize_transaction
 from .storage import cleanup_op_dir
 from .importers_loader import ImportersRegistry
 from .models import FileTask, Operation, OpState
@@ -109,7 +110,8 @@ class FavaImportManager(FavaExtensionBase):
         with self._lock:
             if self._processor is not None:
                 return jsonify({"error": "An operation is already in progress"}), 400
-            self._processor = OperationProcessor(self._registry, self.ledger)
+            processor = OperationProcessor(self._registry, self.ledger)
+            self._processor = processor
 
         op_id = str(time.time())
         op_dir = self._tmp_root / op_id
@@ -141,7 +143,7 @@ class FavaImportManager(FavaExtensionBase):
             cleanup_op_dir(op_dir)
             return jsonify({"error": "No valid files uploaded"}), 400
 
-        self._processor.start(op_dir)
+        processor.start(op_dir)
 
         return "", 204
 
@@ -171,10 +173,9 @@ class FavaImportManager(FavaExtensionBase):
 
     @extension_endpoint(
         "review-skip", methods=["POST"]
-    )  # POST /extension/fava-import-manager/review/skip
-    def skip_endpoint(self):
+    )  # POST /extension/fava-import-manager/review-skip
+    def skip_review_endpoint(self):
         payload = request.get_json()
-        print(payload)
         if "file_index" not in payload:
             return jsonify({"error": "Missing file_index"}), 400
         file_index = payload["file_index"]
@@ -188,3 +189,44 @@ class FavaImportManager(FavaExtensionBase):
                 return "", 204
             else:
                 return jsonify({"error": "Invalid file_index"}), 400
+
+    @extension_endpoint(
+        "review-save", methods=["POST"]
+    )  # POST /extension/fava-import-manager/review-save
+    def save_review_endpoint(self):
+        payload = request.get_json()
+        if "file_index" not in payload:
+            return jsonify({"error": "Missing file_index"}), 400
+        if "entries" not in payload:
+            return jsonify({"error": "Missing entries"}), 400
+
+        file_index = payload["file_index"]
+        entries = payload["entries"]
+
+        if not isinstance(entries, List):
+            return (
+                jsonify(
+                    {
+                        "error": "Invalid entries",
+                        "reason": "Transaction list not provided",
+                    }
+                ),
+                400,
+            )
+
+        try:
+            transactions = [deserialize_transaction(entry) for entry in entries]
+        except Exception as e:
+            logging.exception("[FIM] Failed deserializing transaction")
+            return jsonify({"error": "Invalid entries", "reason": str(e)}), 400
+
+        with self._lock:
+            processor = self._processor
+
+            if processor is None:
+                return jsonify({"error": "No operation in progress"}), 400
+
+            if processor.save_review(file_index, transactions):
+                return "", 204
+            else:
+                return jsonify({"error": "Failed to save review"}), 400

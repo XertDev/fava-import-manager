@@ -1,7 +1,7 @@
 from dataclasses import dataclass, field
 from enum import Enum, auto
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import List, Optional
 
 from beancount.core.data import Transaction
 
@@ -54,7 +54,7 @@ class FileTask:
     assigned_importer: Optional[ImporterConfig] = None
 
     unreviewed_entries: List[Transaction] = field(default_factory=list)
-    processed_rows: List[LedgerTransaction] = field(default_factory=list)
+    reviewed_rows: List[Transaction] = field(default_factory=list)
 
 
 @dataclass

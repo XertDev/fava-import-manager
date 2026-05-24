@@ -109,7 +109,20 @@
   }
 
   async function handleReviewSave(review: ReviewResult) {
-      console.log(review);
+      currentStep = Step.PROCESSING;
+
+      await fetch("review-save", {
+          body: JSON.stringify({
+              file_index: review.file_index,
+              entries: review.entries,
+          }),
+          headers: {
+              'Content-Type': 'application/json'
+          },
+          method: "POST"
+      });
+
+      await pollUntilFinished();
   }
 </script>
 
