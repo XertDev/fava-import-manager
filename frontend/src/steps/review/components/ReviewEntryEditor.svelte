@@ -1,17 +1,18 @@
 <script lang="ts">
     import PostingEditor from "./PostingEditor.svelte";
-    import type { ReviewEntry } from "../../../types/review.ts";
+    import type { Transaction } from "../../../types/review.ts";
 
     let {
         entry = $bindable(),
         accounts
     }: {
-        entry: ReviewEntry,
+        entry: Transaction,
         accounts: string[]
     } = $props();
 
     function addPosting() {
         entry.postings.push({
+            meta: null,
             account: "",
             amount: ""
         });

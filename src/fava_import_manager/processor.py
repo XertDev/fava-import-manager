@@ -8,12 +8,14 @@ from fava.core import FavaLedger
 
 from . import ImporterConfig
 from .importers_loader import ImportersRegistry
+from .mapper import serialize_transaction
 from .models import Operation, OpState, FileTask
 
 
 class OperationProcessor:
     _executor: ThreadPoolExecutor
     _lock: Lock
+    _ledger_lock: Lock
 
     def __init__(self, registry: ImportersRegistry, ledger: FavaLedger) -> None:
         self._registry = registry
@@ -23,6 +25,7 @@ class OperationProcessor:
 
         self._executor = ThreadPoolExecutor(max_workers=1)
         self._lock = Lock()
+        self._ledger_lock = Lock()
 
     # --- Status --------------------------------------------------------------
     def status_data(self):
@@ -42,6 +45,7 @@ class OperationProcessor:
 
             response = {
                 "state": self._operation.state.name,
+                "file_index": self._operation.current_index,
                 "file": {
                     "name": file_task.name,
                     "identified": file_task.identified,
@@ -53,27 +57,11 @@ class OperationProcessor:
             }
 
             if file_task.identified:
-                response["entries"] = [
-                    self._serialize_transaction(tx)
-                    for tx in file_task.unreviewed_entries
-                ]
+                response["entries"] = list(
+                    map(serialize_transaction, file_task.unreviewed_entries)
+                )
 
             return response
-
-    @staticmethod
-    def _serialize_transaction(transaction):
-        return {
-            "date": str(transaction.date),
-            "payee": transaction.payee,
-            "narration": transaction.narration,
-            "postings": [
-                {
-                    "account": posting.account,
-                    "amount": (str(posting.units) if posting.units else None),
-                }
-                for posting in transaction.postings
-            ],
-        }
 
     # --- Lifecycle ------------------------------------------------------------
     def start(self, files_dir: Path) -> None:
@@ -95,6 +83,27 @@ class OperationProcessor:
             self._operation.current_index = 0
 
         self._executor.submit(self._process_file)
+
+    def skip(self, index: int):
+        with self._lock:
+            if self._operation.state != OpState.AWAITING_REVIEW:
+                return False
+            if self._operation.current_index != index:
+                return False
+
+            self._operation.files[self._operation.current_index].skipped = True
+
+            next_index = self._operation.current_index + 1
+            if next_index >= len(self._operation.files):
+                self._operation.state = OpState.SAVING
+                self._executor.submit(self._save)
+            else:
+                self._operation.current_index = next_index
+                self._operation.state = OpState.EXTRACTING
+
+                self._executor.submit(self._process_file)
+
+            return True
 
     # --- Helpers --------------------------------------------------------------
     def _get_existing_entries(self):
@@ -145,9 +154,10 @@ class OperationProcessor:
 
         importer_config = self._registry.identify(str(file_task_path))
         if not importer_config:
+            logging.warning("[FIM] No importer found for %s", file_task_path)
             with self._lock:
                 self._mark_file_as_not_identified(self._operation.current_index)
-                self._operation_state = OpState.AWAITING_REVIEW
+                self._operation.state = OpState.AWAITING_REVIEW
 
             return
 
@@ -170,3 +180,7 @@ class OperationProcessor:
                 self._operation.current_index, entries, importer_config
             )
             self._operation.state = OpState.AWAITING_REVIEW
+
+    def _save(self):
+        with self._ledger_lock:
+            pass

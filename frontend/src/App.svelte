@@ -1,15 +1,15 @@
 <script lang="ts">
-    import SelectPage from './steps/select/SelectPage.svelte';
-    import {onMount} from "svelte";
-    import type {ReviewResult} from "./types/review";
+    import SelectPage from "./steps/select/SelectPage.svelte";
     import ReviewPage from "./steps/review/ReviewPage.svelte";
     import ProcessingPage from "./steps/ProcessingPage.svelte";
+    import {onMount} from "svelte";
+    import type {ReviewResult} from "./types/review";
 
     const Step = {
       SELECT: 'select',
       PROCESSING: 'processing',
       REVIEW: 'review',
-      SAVING: 'saving',
+      SAVED: 'saved',
   }
 
 
@@ -19,7 +19,7 @@
   let accounts = $state<string[]>([]);
 
   onMount(async () => {
-      await pollUntilReview();
+      await pollUntilFinished();
   })
 
   async function handleAnalyze(files: File[]) {
@@ -37,7 +37,7 @@
         })
 
         if (uploadResponse.ok) {
-            await pollUntilReview();
+            await pollUntilFinished();
         } else {
             currentStep = Step.SELECT;
             console.error('Upload failed:', uploadResponse.statusText);
@@ -66,7 +66,7 @@
       }
   }
 
-  async function pollUntilReview() {
+  async function pollUntilFinished() {
       while (true) {
           await new Promise(resolve => setTimeout(resolve, 1000));
 
@@ -78,7 +78,7 @@
                   await loadReviewData();
                   currentStep = Step.REVIEW;
                   return;
-              } else if (data.state !== 'UPLOADING' && data.state !== 'PROCESSING') {
+              } else if (!(["UPLOADING", "PROCESSING", "SAVING"].includes(data.state))) {
                   currentStep = Step.SELECT;
                   return;
               }
@@ -89,7 +89,23 @@
   async function handleReviewReset() {
       currentStep = Step.PROCESSING;
 
-      await pollUntilReview()
+      await pollUntilFinished()
+  }
+
+  async function handleReviewSkip() {
+      currentStep = Step.PROCESSING;
+
+      await fetch("review-skip", {
+          body: JSON.stringify({
+              file_index: reviewState.file_index
+          }),
+          headers: {
+              'Content-Type': 'application/json'
+          },
+          method: "POST"
+      });
+
+      await pollUntilFinished();
   }
 
   async function handleReviewSave(review: ReviewResult) {
@@ -109,6 +125,7 @@
             accounts={accounts}
             onSave={handleReviewSave}
             onReset={handleReviewReset}
+            onSkipped={handleReviewSkip}
     />
 {/if}
 

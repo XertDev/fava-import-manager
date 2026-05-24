@@ -81,7 +81,6 @@ class FavaImportManager(FavaExtensionBase):
         List all available accounts.
         """
         accounts = self.ledger.accounts
-        print(accounts.keys())
         return jsonify(list(accounts.keys())), 200
 
     @extension_endpoint(
@@ -169,3 +168,23 @@ class FavaImportManager(FavaExtensionBase):
             return jsonify({"error": "No operation in progress"}), 400
 
         return jsonify(processor.review_data()), 200
+
+    @extension_endpoint(
+        "review-skip", methods=["POST"]
+    )  # POST /extension/fava-import-manager/review/skip
+    def skip_endpoint(self):
+        payload = request.get_json()
+        print(payload)
+        if "file_index" not in payload:
+            return jsonify({"error": "Missing file_index"}), 400
+        file_index = payload["file_index"]
+        with self._lock:
+            processor = self._processor
+
+            if processor is None:
+                return jsonify({"error": "No operation in progress"}), 400
+
+            if processor.skip(file_index):
+                return "", 204
+            else:
+                return jsonify({"error": "Invalid file_index"}), 400

@@ -21,6 +21,7 @@ class OpState(Enum):
     EXTRACTING = auto()
     AWAITING_REVIEW = auto()
     SAVING = auto()
+    DONE = auto()
     ERROR = auto()
 
 

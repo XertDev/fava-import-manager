@@ -1,13 +1,12 @@
 <script lang="ts">
-    import type {ReviewPosting} from "../../../types/review";
-    import {fimButton} from "../../../common/styles";
+    import type {Posting} from "../../../types/review";
 
     let {
         posting = $bindable(),
         accounts,
         onDelete,
     }: {
-        posting: ReviewPosting,
+        posting: Posting,
         accounts: string[],
         onDelete: () => void,
     } = $props();

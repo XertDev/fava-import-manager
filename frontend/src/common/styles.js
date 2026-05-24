@@ -20,3 +20,8 @@ export const fimButton = css`
         border: 1px solid var(--border-lighter);
     }
 `
+
+export const fimStateCard = css`
+    padding: 2rem;
+    text-align: center;
+`
