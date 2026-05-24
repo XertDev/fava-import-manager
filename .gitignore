@@ -6,3 +6,5 @@ dist/
 .pre-commit-config.yaml
 
 __pycache__
+
+.fim-tmp

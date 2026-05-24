@@ -1,0 +1,172 @@
+import logging
+from concurrent.futures.thread import ThreadPoolExecutor
+from pathlib import Path
+from threading import Lock
+
+from beancount.core import data
+from fava.core import FavaLedger
+
+from . import ImporterConfig
+from .importers_loader import ImportersRegistry
+from .models import Operation, OpState, FileTask
+
+
+class OperationProcessor:
+    _executor: ThreadPoolExecutor
+    _lock: Lock
+
+    def __init__(self, registry: ImportersRegistry, ledger: FavaLedger) -> None:
+        self._registry = registry
+        self._ledger = ledger
+
+        self._operation = Operation(OpState.UPLOADING)
+
+        self._executor = ThreadPoolExecutor(max_workers=1)
+        self._lock = Lock()
+
+    # --- Status --------------------------------------------------------------
+    def status_data(self):
+        with self._lock:
+            return {
+                "state": self._operation.state.name,
+                "total_files": len(self._operation.files),
+                "current_index": self._operation.current_index,
+            }
+
+    def review_data(self):
+        with self._lock:
+            if self._operation.state != OpState.AWAITING_REVIEW:
+                return None
+
+            file_task = self._operation.files[self._operation.current_index]
+
+            response = {
+                "state": self._operation.state.name,
+                "file": {
+                    "name": file_task.name,
+                    "identified": file_task.identified,
+                    "failed": file_task.failed,
+                    "failure_reason": file_task.failure_reason,
+                    "accepted": file_task.accepted,
+                    "skipped": file_task.skipped,
+                },
+            }
+
+            if file_task.identified:
+                response["entries"] = [
+                    self._serialize_transaction(tx)
+                    for tx in file_task.unreviewed_entries
+                ]
+
+            return response
+
+    @staticmethod
+    def _serialize_transaction(transaction):
+        return {
+            "date": str(transaction.date),
+            "payee": transaction.payee,
+            "narration": transaction.narration,
+            "postings": [
+                {
+                    "account": posting.account,
+                    "amount": (str(posting.units) if posting.units else None),
+                }
+                for posting in transaction.postings
+            ],
+        }
+
+    # --- Lifecycle ------------------------------------------------------------
+    def start(self, files_dir: Path) -> None:
+        files = []
+
+        directory = Path(files_dir)
+        for file in directory.glob("*"):
+            if file.is_file():
+                files.append(
+                    FileTask(
+                        path=file,
+                        name=file.name,
+                    )
+                )
+
+        with self._lock:
+            self._operation.files = files
+            self._operation.total = len(files)
+            self._operation.current_index = 0
+
+        self._executor.submit(self._process_file)
+
+    # --- Helpers --------------------------------------------------------------
+    def _get_existing_entries(self):
+        with self._lock:
+            accepted_entries = [
+                entry.transaction
+                for file_task in self._operation.files
+                if file_task.processed and file_task.accepted
+                for entry in file_task.processed_rows
+            ]
+
+        entries = list(self._ledger.all_entries)
+        entries.extend(accepted_entries)
+
+        return entries
+
+    def _mark_file_as_processed(
+        self, index: int, entries: data.Entries, importer_config: ImporterConfig
+    ):
+        file_task = self._operation.files[index]
+        file_task.processed = True
+        file_task.identified = True
+
+        file_task.assigned_importer = importer_config
+        file_task.unreviewed_entries = entries
+
+    def _mark_file_as_not_identified(self, index: int):
+        file_task = self._operation.files[index]
+        file_task.processed = True
+        file_task.identified = False
+
+    def _mark_file_as_failed(self, index: int, reason: str):
+        file_task = self._operation.files[index]
+        file_task.processed = True
+        file_task.identified = False
+
+        file_task.failed = True
+        file_task.failure_reason = reason
+
+    def _process_file(self):
+        with self._lock:
+            if self._operation.files[self._operation.current_index].processed:
+                return
+            else:
+                file_task_path = self._operation.files[
+                    self._operation.current_index
+                ].path
+
+        importer_config = self._registry.identify(str(file_task_path))
+        if not importer_config:
+            with self._lock:
+                self._mark_file_as_not_identified(self._operation.current_index)
+                self._operation_state = OpState.AWAITING_REVIEW
+
+            return
+
+        importer = importer_config.importer
+
+        # noinspection PyBroadException
+        try:
+            entries = importer.extract(
+                str(file_task_path), self._get_existing_entries()
+            )
+        except Exception as e:
+            with self._lock:
+                self._mark_file_as_failed(self._operation.current_index, str(e))
+                self._operation_state = OpState.AWAITING_REVIEW
+
+            return
+
+        with self._lock:
+            self._mark_file_as_processed(
+                self._operation.current_index, entries, importer_config
+            )
+            self._operation.state = OpState.AWAITING_REVIEW

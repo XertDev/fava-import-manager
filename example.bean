@@ -12,3 +12,4 @@ plugin "beancount.plugins.implicit_prices"
 1970-01-01 open Equity:Savings
 
 1970-01-01 open Expenses:Misc
+

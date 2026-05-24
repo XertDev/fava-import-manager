@@ -73,7 +73,7 @@
               workspace.deps.all;
           in {
             default = pkgs.mkShell {
-              packages = [ virtualenv pkgs.uv ];
+              packages = [ virtualenv pkgs.uv pkgs.yarn-berry ];
               env = {
                 UV_NO_SYNC = "1";
                 UV_PYTHON = pythonSet.python.interpreter;
