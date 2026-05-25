@@ -16,7 +16,7 @@ from .processor import OperationProcessor
 
 class FavaImportManager(FavaExtensionBase):
     report_title = "Import Manager"
-    has_js_module = False
+    has_js_module = True
 
     _lock: threading.Lock
     _processor: Optional[OperationProcessor] = None

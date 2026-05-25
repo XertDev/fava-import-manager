@@ -2,8 +2,18 @@ import { mount } from 'svelte'
 import './app.css'
 import App from './App.svelte'
 
-const app = mount(App, {
-  target: document.getElementById('fim-container')!,
-})
 
-export default app
+function renderApp(container: HTMLElement, extensionContext: unknown) {
+  mount(App, {
+    target: container,
+  });
+}
+
+export type FavaExtenstionContext = unknown;
+
+export default {
+  onExtensionPageLoad(extensionContext: FavaExtenstionContext) {
+    const container = document.getElementById("favaDashboardsApp");
+    renderApp(container!, extensionContext);
+  },
+};
