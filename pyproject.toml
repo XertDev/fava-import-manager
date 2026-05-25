@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Add your description here"
 requires-python = ">=3.13"
 dependencies = [
-    "fava>=1.30.12",
+    "fava>=1.30.7",
 ]
 
 [build-system]

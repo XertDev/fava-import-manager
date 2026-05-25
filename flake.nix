@@ -41,6 +41,8 @@
 
       perSystem = { config, pkgs, lib, ... }:
         let
+          project =
+            pyproject-nix.lib.project.loadPyproject { projectRoot = ./.; };
           workspace =
             uv2nix.lib.workspace.loadWorkspace { workspaceRoot = ./.; };
 
@@ -86,6 +88,46 @@
                 export REPO_ROOT=$(git rev-parse --show-toplevel)
               '';
             };
+          };
+
+          packages = let
+            yarn-berry = pkgs.yarn-berry_4;
+
+            frontend = pkgs.stdenv.mkDerivation (finalAttrs: {
+              pname = "fava-import-manager-frontend";
+              version = "0.0.1";
+
+              src = ./frontend;
+
+              nativeBuildInputs =
+                [ pkgs.nodejs yarn-berry.yarnBerryConfigHook ];
+
+              buildPhase = ''
+                ${yarn-berry}/bin/yarn build
+              '';
+
+              installPhase = ''
+                runHook preInstall
+                cp -r ./dist/ $out
+                runHook postInstall
+              '';
+
+              missingHashes = ./frontend/missing-hashes.json;
+              offlineCache = yarn-berry.fetchYarnBerryDeps {
+                inherit (finalAttrs) src missingHashes;
+                hash = "sha256-XteFunbts+jJn2R1vqeNaKLPM/LkaQxRlk4F3YNn3CE=";
+              };
+            });
+          in rec {
+            fava-import-manager = pkgs.python3.pkgs.buildPythonPackage
+              ((project.renderers.buildPythonPackage { python = pkgs.python3; })
+                // {
+                  preBuild = ''
+                    cp ${frontend}/FavaImportManager.js ./src/fava_import_manager/
+                    cp ${frontend}/style.css ./src/fava_import_manager/templates/
+                  '';
+                });
+            default = fava-import-manager;
           };
         };
     };
