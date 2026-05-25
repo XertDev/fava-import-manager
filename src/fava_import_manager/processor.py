@@ -63,6 +63,7 @@ class OperationProcessor:
             response = {
                 "state": self._operation.state.name,
                 "file_index": self._operation.current_index,
+                "total_files": len(self._operation.files),
                 "file": {
                     "name": file_task.name,
                     "identified": file_task.identified,

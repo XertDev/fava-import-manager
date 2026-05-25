@@ -16,11 +16,13 @@ export interface ReviewTransaction extends Transaction {
 export interface ReviewData {
     entries: ReviewTransaction[];
     file_index: number;
+    total_files: number;
     file: ReviewFile;
 }
 
 export interface ReviewInput {
     entries: Transaction[];
     file_index: number;
+    total_files: number;
     file: ReviewFile;
 }

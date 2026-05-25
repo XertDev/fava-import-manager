@@ -83,7 +83,7 @@
 </script>
 
 <h3>
-    Review transactions
+    Review transactions ({data.file_index+1}/{data.total_files})
 </h3>
 
 <div class="fim-review-layout">
