@@ -1,3 +1,5 @@
+import type {Transaction} from "./transaction";
+
 export interface ReviewFile {
     accepted: boolean;
     failed: boolean;
@@ -7,30 +9,17 @@ export interface ReviewFile {
     skipped: boolean;
 }
 
-export interface Posting {
-    meta: Metadata | null;
-    account: string;
-    amount: string | null;
+export interface ReviewTransaction extends Transaction {
+    duplicate: boolean;
 }
 
-export type MetadataValue = string | number | boolean;
-
-export interface Metadata {
-    meta: Record<string, MetadataValue>
+export interface ReviewData {
+    entries: ReviewTransaction[];
+    file_index: number;
+    file: ReviewFile;
 }
 
-export interface Transaction {
-    meta: Metadata;
-    date: string;
-    flag: string | null;
-    payee: string | null;
-    narration: string | null;
-    tags: string[];
-    links: string[];
-    postings: Posting[];
-}
-
-export interface ReviewResult {
+export interface ReviewInput {
     entries: Transaction[];
     file_index: number;
     file: ReviewFile;

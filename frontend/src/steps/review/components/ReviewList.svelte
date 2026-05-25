@@ -1,20 +1,20 @@
 <script lang="ts">
     import ReviewEntryEditor from "./ReviewEntryEditor.svelte";
 
-    import type {Transaction, ReviewResult} from "../../../types/review";
+    import type {ReviewData, ReviewTransaction} from "../../../types/review";
     import {fimButton} from "../../../common/styles";
     import {fimReviewActions} from "./styles";
 
     let {
-        result,
+        data,
         accounts,
         onSave,
         onReset,
         onSkipped,
     }: {
-        result: ReviewResult,
+        data: ReviewData,
         accounts: string[],
-        onSave: (result: ReviewResult) => void,
+        onSave: (result: ReviewData) => void,
         onReset: () => void,
         onSkipped: () => void,
     } = $props();
@@ -25,7 +25,7 @@
     let sortDirection = $state<"asc" | "desc">("desc");
 
     const sortedEntries = $derived.by(() => {
-        return [...result.entries].sort((lhs, rhs) => {
+        return [...data.entries].sort((lhs, rhs) => {
             const lhsValue = lhs[sortField];
             const rhsValue = rhs[sortField];
 
@@ -41,7 +41,7 @@
     });
 
 
-    let selectedEntry = $state<Transaction | null>(null);
+    let selectedEntry = $state<ReviewTransaction | null>(null);
 
     function toggleSort(
         field: "date" | "payee" | "narration"
@@ -57,7 +57,7 @@
         }
     }
 
-    function requiresReview(entry: Transaction): boolean {
+    function requiresReview(entry: ReviewTransaction): boolean {
         const hasValidAccounts = entry.postings.every(
             posting => accounts.includes(posting.account)
         );
@@ -75,7 +75,7 @@
     async function save() {
         saving = true;
         try {
-            await onSave(result);
+            await onSave(data);
         } finally {
             saving = false;
         }
@@ -118,6 +118,7 @@
                     Narration
                 </th>
                 <th>Status</th>
+                <th>Duplicate</th>
             </tr>
         </thead>
         <tbody>
@@ -134,6 +135,11 @@
                         class="fim-review-header-centered"
                     >
                         {requiresReview(entry) ? '⚠' : '✓'}
+                    </td>
+                    <td
+                        class="fim-review-header-centered"
+                    >
+                        {entry.duplicate ? '⚠' : '✓'}
                     </td>
                 </tr>
             {/each}

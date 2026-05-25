@@ -1,39 +1,39 @@
 <script lang="ts">
     import ReviewList from "./components/ReviewList.svelte";
 
-    import type { ReviewResult } from "../../types/review";
+    import type { ReviewData } from "../../types/review";
     import ImportFailed from "./components/ImportFailed.svelte";
     import ImporterNotFound from "./components/ImporterNotFound.svelte";
 
     let {
-        result,
+        data,
         accounts,
         onSave,
         onReset,
         onSkipped
     }: {
-        result: ReviewResult,
+        data: ReviewData,
         accounts: string[],
-        onSave: (result: ReviewResult) => void,
+        onSave: (result: ReviewData) => void,
         onReset: () => void
         onSkipped: () => void
     } = $props();
 </script>
 
-{#if result.file.failed}
+{#if data.file.failed}
     <ImportFailed
-        file={result.file}
+        file={data.file}
         {onSkipped}
     />
 
-{:else if !result.file.identified}
+{:else if !data.file.identified}
     <ImporterNotFound
-        file={result.file}
+        file={data.file}
         {onSkipped}
     />
 {:else}
     <ReviewList
-        {result}
+        {data}
         {accounts}
         {onSave}
         {onReset}

@@ -1,12 +1,12 @@
 <script lang="ts">
     import PostingEditor from "./PostingEditor.svelte";
-    import type { Transaction } from "../../../types/review.ts";
+    import type {ReviewTransaction} from "../../../types/review";
 
     let {
         entry = $bindable(),
         accounts
     }: {
-        entry: Transaction,
+        entry: ReviewTransaction,
         accounts: string[]
     } = $props();
 
@@ -43,6 +43,14 @@
                 bind:value={entry.narration}
                 placeholder="Narration"
         />
+        <label class="fim-duplicate-checkbox">
+            <input
+                    type="checkbox"
+                    bind:checked={entry.duplicate}
+            />
+
+            Duplicate
+        </label>
     </div>
     <div class="fim-posting-editor">
         <div class="fim-posting-header">

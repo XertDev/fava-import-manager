@@ -3,7 +3,7 @@
     import ReviewPage from "./steps/review/ReviewPage.svelte";
     import ProcessingPage from "./steps/ProcessingPage.svelte";
     import {onMount} from "svelte";
-    import type {ReviewResult} from "./types/review";
+    import type {ReviewInput, ReviewData} from "./types/review";
     import CompletedPage from "./steps/CompletedPage.svelte";
 
     const Step = {
@@ -16,7 +16,7 @@
 
   let currentStep = $state(Step.PROCESSING);
 
-  let reviewState = $state<ReviewResult|null>(null);
+  let reviewState = $state<ReviewData|null>(null);
   let accounts = $state<string[]>([]);
 
   onMount(async () => {
@@ -61,7 +61,14 @@
   async function loadReviewData() {
       const response = await fetch('review');
       if (response.ok) {
-          reviewState = await response.json();
+          const reviewInput = await response.json() as ReviewInput;
+          reviewState = {
+              ...reviewInput,
+              entries: reviewInput.entries.map(entry => ({
+                  ...entry,
+                  duplicate: !!entry.meta && "__duplicate__" in entry.meta,
+              }))
+          };
       } else {
           console.error('Failed to load review data:', response.statusText);
       }
@@ -112,13 +119,15 @@
       await pollUntilFinished();
   }
 
-  async function handleReviewSave(review: ReviewResult) {
+  async function handleReviewSave(review: ReviewData) {
       currentStep = Step.PROCESSING;
 
       await fetch("review-save", {
           body: JSON.stringify({
               file_index: review.file_index,
-              entries: review.entries,
+              entries: review.entries
+                  .filter(entry => !entry.duplicate)
+                  .map(({duplicate, ...entry}) => entry),
           }),
           headers: {
               'Content-Type': 'application/json'
@@ -150,7 +159,7 @@
     />
 {:else if currentStep === Step.REVIEW}
     <ReviewPage
-            result={reviewState}
+            data={reviewState}
             accounts={accounts}
             onSave={handleReviewSave}
             onReset={handleReviewReset}

@@ -36,6 +36,9 @@ class SimpleCSVImporter(Importer):
 
         return True
 
+    def cmp(self, lhs: data.Transaction, rhs: data.Transaction) -> bool:
+        return lhs.date == rhs.date and lhs.payee == rhs.payee
+
     def extract(self, filepath: str, existing: data.Entries) -> data.Entries:
         entries: data.Entries = []
 
