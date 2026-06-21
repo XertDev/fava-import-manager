@@ -47,6 +47,7 @@ export default defineConfig({
 
         lib: {
             entry: "./src/main.ts",
+            formats: ["es"],
             fileName: () => "FavaImportManager.js",
             name: "FavaImportManager",
         },
