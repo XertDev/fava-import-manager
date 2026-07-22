@@ -5,7 +5,7 @@ from typing import List, Optional
 
 from beancount.core.data import Transaction
 
-from src.fava_import_manager import ImporterConfig
+from .config import ImporterConfig
 
 
 class OpState(Enum):
