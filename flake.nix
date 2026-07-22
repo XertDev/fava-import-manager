@@ -2,7 +2,7 @@
   description = "Flake for fava import manager";
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-25.11";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
 
     flake-parts = {
       url = "github:hercules-ci/flake-parts";
@@ -115,7 +115,7 @@
               missingHashes = ./frontend/missing-hashes.json;
               offlineCache = yarn-berry.fetchYarnBerryDeps {
                 inherit (finalAttrs) src missingHashes;
-                hash = "sha256-XteFunbts+jJn2R1vqeNaKLPM/LkaQxRlk4F3YNn3CE=";
+                hash = "sha256-xl6yPZuzn8aO2LAr8G5b+MiTPFEXCxjGng4MxCR1vYY=";
               };
             });
           in rec {
